@@ -1,0 +1,11 @@
+ai-code-review-agent/
+│
+├── .env                  # Securely holds GEMINI_API_KEY (maybe more Models in the future)
+│
+└── src/                  # Main source package
+    ├── __init__.py       # Blank file initializing the 'src' package
+    ├── app.py            # Main Orchestrator (calls the services)
+    │
+    └── services/         # Package for external integrations
+        ├── __init__.py   # Blank file initializing the services package
+        └── ai_service.py # Dedicated layer handling Google Gemini interactions
