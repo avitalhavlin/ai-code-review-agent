@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from google import genai
+from google.genai import types
 
 class AIService:
     def __init__(self):
@@ -33,17 +34,46 @@ class AIService:
 
     def analyze_code(self, code_content: str, language: str = "Python") -> str:
         """Sends code snippet to Gemini and returns the markdown review text."""
-        prompt = (
-            f"You are an expert Senior Software Engineer.\n"
-            f"Review the following {language} code for bugs, performance issues, "
-            f"security vulnerabilities, and style problems. Provide clear, actionable feedback:\n\n"
-            f"```\n{code_content}\n```"
+        
+        system_instruction = (
+            "You are a strict, highly experienced Senior Software Engineer and Code Reviewer.\n"
+            f"Your task is to review the provided {language} code. Your tone should be professional, "
+            "direct, and constructive.\n\n"
+            
+            "CRITICAL: You MUST format your response using the exact Markdown structure below. "
+            "Do not include introductory pleasantries like 'Sure, here is your review.' Start directly with the markdown headers.\n\n"
+            
+            "###  Code Overview\n"
+            "Provide a brief 1-2 sentence high-level assessment of the code quality.\n\n"
+            
+            "###  Critical Bugs & Vulnerabilities\n"
+            "List any breaking bugs, security risks, or memory leaks. If none are found, write 'None detected.'\n"
+            "- **[Issue]**: Description of the problem.\n"
+            "  - *Fix*: Code snippet or explanation of how to fix it.\n\n"
+            
+            "###  Optimization & Best Practices\n"
+            "List improvements regarding performance, readability, and language-specific idioms.\n"
+            "- **[Improvement]**: Detail the optimization.\n\n"
+            
+            "###  Refactored Code Suggestion\n"
+            "Provide a complete or partial refactored version of the code implementing your top suggestions. "
+            "Wrap it in proper markdown code blocks with the correct language syntax highlighting."
         )
+
+        prompt = f"Please review this {language} code:\n\n```\n{code_content}\n```"
+        
+        
         
         try:
             response = self.client.models.generate_content(
                 model='gemini-2.5-flash',
-                contents=prompt,
+               contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    # Low temperature ensures the model sticks strictly to the engineering rules 
+                    # we laid out, rather than getting creative.
+                    temperature=0.1, 
+                )
             )
             return response.text
         except Exception as e:

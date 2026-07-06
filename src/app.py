@@ -27,7 +27,7 @@ def main():
         code_content = file_manager.read_file(target_file)
         language = file_manager.get_language_from_extension(target_file)
     except Exception as e:
-        print(f"❌ Error: {e}")
+        print(f"Error: {e}")
         return
 
     # 4. Send it to the AI Service
