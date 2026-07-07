@@ -30,7 +30,7 @@ class AIService:
             api_key = self._get_api_key_manually()
             self.client = genai.Client(api_key=api_key)
         except Exception as e:
-            raise RuntimeException(f"Failed to initialize Gemini Client: {e}")
+            raise RuntimeError(f"Failed to initialize Gemini Client: {e}")
 
     def analyze_code(self, code_content: str, language: str = "Python") -> str:
         """Sends code snippet to Gemini and returns the markdown review text."""

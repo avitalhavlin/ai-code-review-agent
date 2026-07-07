@@ -14,6 +14,7 @@ This project builds an AI agent designed to review code automatically.
 - Automated code review using AI
 - Supports multiple languages and code formats
 - Generates recommendations and comments
+- Saves each review automatically in `reports/` as a clean Markdown file
 - Designed to integrate with development workflows
 
 ## Purpose

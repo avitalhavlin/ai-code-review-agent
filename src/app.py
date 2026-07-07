@@ -1,6 +1,9 @@
 import sys
 from src.services.ai_service import AIService
 from src.services.file_service import FileService
+from src.services.report_service import ReportService
+
+
 def main():
     print("AI Code Review Agent is running!")
     
@@ -8,6 +11,7 @@ def main():
     try:
         ai = AIService()
         file_manager = FileService()
+        report_manager = ReportService()
     except Exception as e:
         print(f"Initialization Error: {e}")
         sys.exit(1)
@@ -38,6 +42,13 @@ def main():
     print("\n--- AI Review Feedback ---")
     print(feedback)
     print("--------------------------")
+
+    # 6. Save a markdown copy of the review automatically
+    try:
+        report_path = report_manager.save_review(target_file, feedback)
+        print(f"\nReview report saved to: {report_path}")
+    except Exception as e:
+        print(f"\nWarning: Could not save review report: {e}")
 
 if __name__ == "__main__":
     main()
