@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from google import genai
 from google.genai import types
@@ -34,11 +33,11 @@ class AIService:
 
     def analyze_code(self, code_content: str, language: str = "Python") -> str:
         """Sends code snippet to Gemini and returns the markdown review text."""
-        
+        # Inside file_service.py or ai_service.py
         system_instruction = (
             "You are a strict, highly experienced Senior Software Engineer and Code Reviewer.\n"
             f"Your task is to review the provided {language} code. Your tone should be professional, "
-            "direct, and constructive.\n\n"
+            "direct, and constructive. Refer to specific line numbers when pointing out bugs or suggesting improvements.\n\n"
             
             "CRITICAL: You MUST format your response using the exact Markdown structure below. "
             "Do not include introductory pleasantries like 'Sure, here is your review.' Start directly with the markdown headers.\n\n"
@@ -59,8 +58,9 @@ class AIService:
             "Provide a complete or partial refactored version of the code implementing your top suggestions. "
             "Wrap it in proper markdown code blocks with the correct language syntax highlighting."
         )
-
-        prompt = f"Please review this {language} code:\n\n```\n{code_content}\n```"
+        numbered_lines = [f"{i+1}: {line}" for i, line in enumerate(code_content.splitlines())]
+        code_to_review = "\n".join(numbered_lines)
+        prompt = f"Please review this {language} code:\n\n```\n{code_to_review}\n```"
         
         
         

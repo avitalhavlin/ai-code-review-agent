@@ -4,6 +4,11 @@ from src.services.file_service import FileService
 from src.services.report_service import ReportService
 
 
+def is_ai_error(feedback: str) -> bool:
+    """Returns True when the AI service returned an error message instead of a review."""
+    return feedback.strip().startswith("Error during AI analysis:")
+
+
 def main():
     print("AI Code Review Agent is running!")
     
@@ -36,7 +41,17 @@ def main():
 
     # 4. Send it to the AI Service
     print(f"Sending {language} code to Gemini for full review...")
-    feedback = ai.analyze_code(code_content, language=language)
+    try:
+        feedback = ai.analyze_code(code_content, language=language)
+    except Exception as e:
+        print(f"\nAI Review Error: {e}")
+        print("No report was saved because the review did not complete successfully.")
+        return
+
+    if is_ai_error(feedback):
+        print(f"\nAI Review Error: {feedback}")
+        print("No report was saved because the review did not complete successfully.")
+        return
     
     # 5. Output the results
     print("\n--- AI Review Feedback ---")
