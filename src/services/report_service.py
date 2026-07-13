@@ -1,4 +1,4 @@
-from datetime import datetime
+﻿from datetime import datetime
 from pathlib import Path
 import re
 
@@ -15,6 +15,17 @@ class ReportService:
         report_path = self.reports_dir / self._build_report_filename(reviewed_file_path)
         report_path.write_text(
             self._build_report_content(reviewed_file_path, review_markdown),
+            encoding="utf-8",
+        )
+        return report_path
+
+    def save_folder_review(self, reviewed_path: str, reviews: list[dict[str, str]]) -> Path:
+        """Saves a consolidated review for every file in a folder."""
+        self.reports_dir.mkdir(parents=True, exist_ok=True)
+
+        report_path = self.reports_dir / self._build_report_filename(reviewed_path)
+        report_path.write_text(
+            self._build_folder_report_content(reviewed_path, reviews),
             encoding="utf-8",
         )
         return report_path
@@ -38,4 +49,24 @@ class ReportService:
             f"**Generated at:** {generated_at}\n\n"
             "---\n\n"
             f"{review_markdown.strip()}\n"
+        )
+
+    @staticmethod
+    def _build_folder_report_content(reviewed_path: str, reviews: list[dict[str, str]]) -> str:
+        generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        reviewed_name = Path(reviewed_path).name or reviewed_path
+
+        sections = []
+        for index, review_item in enumerate(reviews, 1):
+            sections.append(
+                f"## {index}) {review_item['path']}\n\n{review_item['review'].strip()}\n"
+            )
+
+        body = "\n\n".join(sections)
+        return (
+            f"# AI Code Review Report: {reviewed_name}\n\n"
+            f"**Reviewed path:** `{reviewed_path}`\n\n"
+            f"**Generated at:** {generated_at}\n\n"
+            "---\n\n"
+            f"{body}\n"
         )

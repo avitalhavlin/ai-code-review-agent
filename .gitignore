@@ -1,1 +1,10 @@
+# Ignore environment variable files
 .env
+#ignore creation reports
+reports/
+# Ignore all python cache folders and files
+__pycache__/
+*.pyc
+
+# Ignore your local virtual environment
+.venv/
