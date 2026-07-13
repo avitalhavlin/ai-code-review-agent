@@ -1,4 +1,5 @@
 import builtins
+from pathlib import Path
 
 import pytest
 
@@ -33,6 +34,24 @@ def test_read_file_wraps_permission_errors(tmp_path, monkeypatch):
 
     with pytest.raises(OSError, match="Could not read file"):
         FileService.read_file(str(source))
+
+
+def test_read_path_collects_code_files_from_directory(tmp_path):
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
+    (src_dir / "main.py").write_text("print('hello')\n", encoding="utf-8")
+    (src_dir / "helper.js").write_text("console.log('hi');\n", encoding="utf-8")
+    (src_dir / "notes.txt").write_text("ignore me", encoding="utf-8")
+
+    nested_dir = src_dir / "nested"
+    nested_dir.mkdir()
+    (nested_dir / "extra.py").write_text("value = 1\n", encoding="utf-8")
+
+    items = FileService.read_path(str(src_dir))
+
+    assert len(items) == 3
+    assert sorted(Path(item["path"]).name for item in items) == ["extra.py", "helper.js", "main.py"]
+    assert {item["language"] for item in items} == {"Python", "JavaScript"}
 
 
 @pytest.mark.parametrize(

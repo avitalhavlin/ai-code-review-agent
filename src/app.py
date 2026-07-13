@@ -1,4 +1,6 @@
 import sys
+from pathlib import Path
+
 from src.services.ai_service import AIService
 from src.services.file_service import FileService
 from src.services.report_service import ReportService
@@ -11,8 +13,7 @@ def is_ai_error(feedback: str) -> bool:
 
 def main():
     print("AI Code Review Agent is running!")
-    
-    # 1. Initialize services
+
     try:
         ai = AIService()
         file_manager = FileService()
@@ -21,49 +22,59 @@ def main():
         print(f"Initialization Error: {e}")
         sys.exit(1)
 
-    # 2. Ask the user for a file to review
     print("\n--------------------------------------------------")
-    target_file = input("Enter the path to the file you want reviewed: ").strip()
+    target_path = input("Enter the path to the file or folder you want reviewed: ").strip()
     print("--------------------------------------------------")
 
-    if not target_file:
-        print("No file path provided. Exiting.")
+    if not target_path:
+        print("No path provided. Exiting.")
         return
 
-    # 3. Read the file content
     try:
-        print(f"Reading file: {target_file}...")
-        code_content = file_manager.read_file(target_file)
-        language = file_manager.get_language_from_extension(target_file)
+        print(f"Reading path: {target_path}...")
+        code_items = file_manager.read_path(target_path)
     except Exception as e:
         print(f"Error: {e}")
         return
 
-    # 4. Send it to the AI Service
-    print(f"Sending {language} code to Gemini for full review...")
-    try:
-        feedback = ai.analyze_code(code_content, language=language)
-    except Exception as e:
-        print(f"\nAI Review Error: {e}")
-        print("No report was saved because the review did not complete successfully.")
+    if not code_items:
+        print("No supported code files were found in the provided path.")
         return
 
-    if is_ai_error(feedback):
-        print(f"\nAI Review Error: {feedback}")
-        print("No report was saved because the review did not complete successfully.")
-        return
-    
-    # 5. Output the results
-    print("\n--- AI Review Feedback ---")
-    print(feedback)
-    print("--------------------------")
+    print(f"Found {len(code_items)} code file{'s' if len(code_items) != 1 else ''} to review.")
 
-    # 6. Save a markdown copy of the review automatically
+    reviews = []
+    for item in code_items:
+        print(f"Reviewing {item['path']}...")
+        try:
+            feedback = ai.analyze_code(item["content"], language=item["language"])
+        except Exception as e:
+            print(f"\nAI Review Error for {item['path']}: {e}")
+            continue
+
+        if is_ai_error(feedback):
+            print(f"\nAI Review Error for {item['path']}: {feedback}")
+            continue
+
+        reviews.append({"path": item["path"], "review": feedback})
+
+        print("\n--- AI Review Feedback ---")
+        print(feedback)
+        print("--------------------------")
+
+    if not reviews:
+        print("No reviews were generated successfully.")
+        return
+
     try:
-        report_path = report_manager.save_review(target_file, feedback)
+        if len(reviews) == 1 and Path(target_path).is_file():
+            report_path = report_manager.save_review(reviews[0]["path"], reviews[0]["review"])
+        else:
+            report_path = report_manager.save_folder_review(target_path, reviews)
         print(f"\nReview report saved to: {report_path}")
     except Exception as e:
         print(f"\nWarning: Could not save review report: {e}")
+
 
 if __name__ == "__main__":
     main()
