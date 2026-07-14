@@ -1,133 +1,183 @@
 import os
 import sys
-from dotenv import load_dotenv # 1. IMPORT DOTENV
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-# 2. LOAD THE .ENV FILE AT THE VERY BEGINNING
-# This looks for a file named '.env' at your project root and loads it into os.environ
-load_dotenv() 
+load_dotenv()
 
+# Import your tools normally
 from . import tools
-import inspect
 
-# Automatically grab all tool functions from tools.py
-AGENT_TOOLS = [
-    func 
-    for name, func in inspect.getmembers(tools, inspect.isfunction)
-    if func.__module__ == tools.__name__
+# =====================================================================
+# 1. Manually Declare Gemini Schemas (Bypasses Python 3.14 Parser Bug)
+# =====================================================================
+
+list_project_files_decl = types.FunctionDeclaration(
+    name="list_project_files",
+    description="Returns a list of all files in the project workspace to understand its structure.",
+    parameters=types.Schema(
+        type="OBJECT",
+        properties={}, # No parameters required
+    )
+)
+
+find_in_files_decl = types.FunctionDeclaration(
+    name="find_in_files",
+    description="Searches for a specific keyword or text across matching files in the project.",
+    parameters=types.Schema(
+        type="OBJECT",
+        properties={
+            "query": types.Schema(
+                type="STRING", 
+                description="The text snippet or function name to search for."
+            ),
+            "extension_pattern": types.Schema(
+                type="STRING", 
+                description="The file glob pattern, defaults to '*.py'."
+            )
+        },
+        required=["query"]
+    )
+)
+
+read_file_decl = types.FunctionDeclaration(
+    name="read_file",
+    description="Reads and returns the full content of a specific file.",
+    parameters=types.Schema(
+        type="OBJECT",
+        properties={
+            "filepath": types.Schema(
+                type="STRING", 
+                description="The path of the file relative to the project root."
+            )
+        },
+        required=["filepath"]
+    )
+)
+
+write_file_decl = types.FunctionDeclaration(
+    name="write_file",
+    description="Writes or overwrites content to a target file in the project workspace.",
+    parameters=types.Schema(
+        type="OBJECT",
+        properties={
+            "filepath": types.Schema(type="STRING", description="Target file path."),
+            "content": types.Schema(type="STRING", description="The complete code block to write.")
+        },
+        required=["filepath", "content"]
+    )
+)
+
+run_terminal_command_decl = types.FunctionDeclaration(
+    name="run_terminal_command",
+    description="Runs a test command (e.g., 'pytest') and returns stdout/stderr.",
+    parameters=types.Schema(
+        type="OBJECT",
+        properties={
+            "command": types.Schema(type="STRING", description="The shell command to run.")
+        },
+        required=["command"]
+    )
+)
+
+# Bundle our schemas into the Gemini Tool list
+GEMINI_TOOLS = [
+    types.Tool(
+        function_declarations=[
+            list_project_files_decl,
+            find_in_files_decl,
+            read_file_decl,
+            write_file_decl,
+            run_terminal_command_decl
+        ]
+    )
 ]
-# Define the Agent System Instructions
-# (Keep your imports and dotenv setup)
+
+# =====================================================================
+# 2. Setup System Instruction and Orchestration Loop
+# =====================================================================
 
 SYSTEM_INSTRUCTION = """
-You are an autonomous AI Lead Developer. Your task is to audit the entire project, find bugs/issues, and fix them.
+You are an autonomous AI Lead Developer. Your task is to audit the workspace, locate the root cause of the bug, and fix it.
 
-You have access to tools that let you view and search the whole directory. Use them in this order:
-1. SCAN: Use `list_project_files` to see the structure of the project.
-2. SEARCH: If you need to find where a function or error is, use `find_in_files`.
-3. READ: Use `read_file` to inspect files you suspect contain bugs.
-4. FIX: Use `write_file` to modify files.
-5. TEST & VERIFY: Run `run_terminal_command` with "pytest" (or your test runner) to verify your fix.
+Step-by-step Loop:
+1. SCAN: Use `list_project_files` to understand the project's layout.
+2. SEARCH: Use `find_in_files` if you need to trace where a buggy function or error message resides.
+3. READ: Use `read_file` to read the exact lines of code.
+4. WRITE: Use `write_file` to rewrite/patch the code and correct the bug.
+5. VERIFY: Use `run_terminal_command` to run the testing script and check your work.
 
-You should continuously find, fix, and test bugs until the test suite passes 100% clean.
+Repeat this loop until your verification command runs with a green exit status (no errors).
 """
 
-def run_project_wide_audit(test_command: str = "pytest"):
-    """
-    Launches the agent to scan and fix the entire workspace.
-    """
-    print("🤖 [Agent] Initializing Gemini Client...")
+def run_debugging_agent(bug_report: str, file_to_fix: str, test_command: str, max_steps: int = 10):
+    print("[Agent] Initializing Gemini Client...")
     client = genai.Client()
 
+    # Pass the manual schemas to 'tools' parameter safely
     chat = client.chats.create(
         model="gemini-2.5-flash",
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
-            tools=AGENT_TOOLS, # Automatically picks up the two new tools!
+            tools=GEMINI_TOOLS,
             temperature=0.1,
         )
     )
 
     prompt = f"""
-    Please perform a full sweep of this project. 
-    1. Scan the project files.
-    2. Run the test command: '{test_command}' to see what is currently broken.
-    3. Locate the bugs causing those test failures.
-    4. Fix the bugs, run the tests again, and make sure everything is completely green.
+    Find and fix the bugs in our workspace.
+    
+    Initial Bug Report: "{bug_report}"
+    Suspected File: {file_to_fix}
+    Verification command: {test_command}
     """
 
-    print("🤖 [Agent] Starting full project sweep...")
-
-def run_debugging_agent(bug_report: str, file_to_fix: str, test_command: str, max_steps: int = 8):
-    print("🤖 [Agent] Initializing Gemini Client...")
-    
-    # Because load_dotenv() ran, the Client will automatically find the key!
-    client = genai.Client() 
-
-    chat = client.chats.create(
-        model="gemini-2.5-flash",
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
-            tools=AGENT_TOOLS,
-            temperature=0.1,
-        )
-    )
-    
-    prompt = f"""
-    Please fix the bug described in this report:
-    "{bug_report}"
-    
-    Target File: {file_to_fix}
-    Verification Command: {test_command}
-    """
-    
-    # Send initial prompt. Gemini will respond requesting to call a tool (e.g., read_file)
+    print("[Agent] Launching reasoning loop...")
     response = chat.send_message(prompt)
     
-    # Simple loop to execute tool calls requested by Gemini
     step = 1
-    max_steps = 8 # Safety ceiling to prevent infinite looping
-    
     while response.function_calls and step <= max_steps:
-        print(f"\n--- [Step {step}] Agent executing tool call ---")
+        print(f"\n--- [Step {step}/{max_steps}] ---")
         
         for call in response.function_calls:
-            # Map tool name to python function
             tool_name = call.name
             args = call.args
+            print(f"👉 Agent decided to call: {tool_name}({args})")
             
-            print(f"Tool Action: {tool_name} with args: {args}")
-            
-            # Execute local tool
-            if tool_name == "read_file":
-                tool_output = read_file(**args)
-            elif tool_name == "write_file":
-                tool_output = write_file(**args)
-            elif tool_name == "run_terminal_command":
-                tool_output = run_terminal_command(**args)
+            # Match schema call to the execution script in tools.py
+            tool_func = getattr(tools, tool_name, None)
+            if tool_func:
+                try:
+                    tool_output = tool_func(**args)
+                except Exception as e:
+                    tool_output = f"Execution error: {str(e)}"
             else:
-                tool_output = "Unknown tool"
-                
-            # Send the tool output back to Gemini
+                tool_output = f"Error: Tool '{tool_name}' logic is not mapped."
+
+            print(f"Tool Output returned ({len(tool_output)} characters)")
+            
+            # Send results back
             response = chat.send_message(
                 types.Part.from_function_response(
                     name=tool_name,
                     response={"result": tool_output}
                 )
             )
+            
         step += 1
 
-    print("\n✅ Agent finished execution loop.")
-    print(f"Final thoughts from Agent:\n{response.text}")
+    print("\n==============================================")
+    print("✅ [Agent] Loop finished.")
+    print(f"Final response from agent:\n{response.text}")
+    print("==============================================")
+
 
 if __name__ == "__main__":
-    # Ensure key exists
     if not os.environ.get("GEMINI_API_KEY"):
-        print("Please set your GEMINI_API_KEY environment variable.")
-        exit(1)
+        print("Error: GEMINI_API_KEY environment variable is not set in your .env file.")
+        sys.exit(1)
 
-    # Trigger the agent directly on your app code!
     run_debugging_agent(
         bug_report="The app is failing because of X",
         file_to_fix="src/services/file_service.py",

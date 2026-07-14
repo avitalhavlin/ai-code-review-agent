@@ -1,14 +1,14 @@
 import os
 import subprocess
 import fnmatch
+from typing import List, Optional  # Use legacy typing for 100% SDK compatibility
 
-def list_project_files(exclude_dirs=None) -> str:
+def list_project_files() -> str:
     """
-    Returns a tree-like list of all files in the project.
+    Returns a list of all files in the project.
     Use this to understand the workspace structure and find which files exist.
     """
-    if exclude_dirs is None:
-        exclude_dirs = [".git", "__pycache__", ".venv", "venv", "node_modules", "build", "dist"]
+    exclude_dirs = [".git", "__pycache__", ".venv", "venv", "node_modules", "build", "dist"]
         
     project_files = []
     for root, dirs, files in os.walk("."):
@@ -52,34 +52,66 @@ def find_in_files(query: str, extension_pattern: str = "*.py") -> str:
     if not results:
         return f"No occurrences of '{query}' found."
         
-    return f"Search results for '{query}':\n" + "\n".join(results[:50]) # Limit to 50 results to prevent context bloat
+    return f"Search results for '{query}':\n" + "\n".join(results[:50])
+
 
 def read_file(filepath: str) -> str:
-    """Reads a file. Filepath should be relative to project root (e.g. 'src/services/file_service.py')"""
-    # Guardrail: Prevent the agent from escaping your project directory
+    """
+    Reads the content of a file in the workspace.
+    Use this to inspect the source code of a file that needs fixing.
+    """
     normalized_path = os.path.normpath(filepath)
     if normalized_path.startswith("..") or os.path.isabs(normalized_path):
         return "Error: You can only read files within the active project workspace."
         
-    with open(normalized_path, 'r', encoding='utf-8') as f:
-        return f.read()
+    try:
+        with open(normalized_path, 'r', encoding='utf-8') as f:
+            return f.read()
+    except FileNotFoundError:
+        return f"Error: File '{filepath}' not found."
+    except Exception as e:
+        return f"Error reading file: {str(e)}"
+
 
 def write_file(filepath: str, content: str) -> str:
-    """Writes code back to the application."""
+    """
+    Writes or overwrites content to a file in the workspace.
+    Use this to apply bug fixes or write tests.
+    """
     normalized_path = os.path.normpath(filepath)
     if normalized_path.startswith("..") or os.path.isabs(normalized_path):
         return "Error: You can only write files within the active project workspace."
 
-    with open(normalized_path, 'w', encoding='utf-8') as f:
-        f.write(content)
-    return f"Successfully updated {filepath}"
-def run_terminal_command(command: str) -> str:
-    """Runs a terminal command (like 'pytest' or 'python script.py') and returns output."""
     try:
-        # Run command safely in the current workspace directory
+        os.makedirs(os.path.dirname(normalized_path), exist_ok=True)
+        with open(normalized_path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        return f"Successfully wrote/updated {filepath}"
+    except Exception as e:
+        return f"Error writing file: {str(e)}"
+
+
+def run_terminal_command(command: str) -> str:
+    """
+    Runs a terminal command (like 'pytest' or 'python -m pytest') and returns output.
+    Use this to check if your fixes resolved the bug or passed tests.
+    """
+    forbidden = ["rm ", "rmdir", "del ", "format", "mkfs"]
+    if any(f in command.lower() for f in forbidden):
+        return "Error: Run command rejected. Destructive commands are not allowed."
+
+    try:
         result = subprocess.run(
             command, shell=True, capture_output=True, text=True, timeout=30
         )
-        return f"STDOUT:\n{result.stdout}\n\nSTDERR:\n{result.stderr}"
+        output = []
+        if result.stdout:
+            output.append(f"STDOUT:\n{result.stdout}")
+        if result.stderr:
+            output.append(f"STDERR:\n{result.stderr}")
+        
+        return "\n\n".join(output) if output else "Command executed successfully with no output."
     except subprocess.TimeoutExpired:
         return "Error: Command timed out after 30 seconds."
+    except Exception as e:
+        return f"Error executing command: {str(e)}"
