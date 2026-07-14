@@ -116,8 +116,9 @@ def run_debugging_agent(bug_report: str, file_to_fix: str, test_command: str, ma
     client = genai.Client()
 
     # Pass the manual schemas to 'tools' parameter safely
+    # Change "gemini-2.5-flash" to "gemini-2.5-flash-lite"
     chat = client.chats.create(
-        model="gemini-2.5-flash",
+        model="gemini-2.5-flash", 
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
             tools=GEMINI_TOOLS,
@@ -140,12 +141,15 @@ def run_debugging_agent(bug_report: str, file_to_fix: str, test_command: str, ma
     while response.function_calls and step <= max_steps:
         print(f"\n--- [Step {step}/{max_steps}] ---")
         
+        # We collect all tool outputs for this step
+        function_responses = []
+        
         for call in response.function_calls:
             tool_name = call.name
             args = call.args
-            print(f"👉 Agent decided to call: {tool_name}({args})")
+            print(f"Agent decided to call: {tool_name}({args})")
             
-            # Match schema call to the execution script in tools.py
+            # Execute the local tool function
             tool_func = getattr(tools, tool_name, None)
             if tool_func:
                 try:
@@ -157,15 +161,24 @@ def run_debugging_agent(bug_report: str, file_to_fix: str, test_command: str, ma
 
             print(f"Tool Output returned ({len(tool_output)} characters)")
             
-            # Send results back
-            response = chat.send_message(
+            # Format the function response correctly using a dictionary structure
+            function_responses.append(
                 types.Part.from_function_response(
                     name=tool_name,
-                    response={"result": tool_output}
+                    # The response value MUST be a dictionary/map object
+                    response={"output": tool_output} 
                 )
             )
             
         step += 1
+
+        # CRITICAL FIX: Wrap the responses in a standard user-role Content block
+        response = chat.send_message(
+            types.Content(
+                role="user",
+                parts=function_responses
+            )
+        )
 
     print("\n==============================================")
     print("✅ [Agent] Loop finished.")
